@@ -13,9 +13,7 @@ struct UpgradeTotals {
 @MainActor
 @Observable
 final class GameStore {
-    var config: GameConfig {
-        didSet { configDirty = true }
-    }
+    var config: GameConfig
     var state: GameState
     var buffs: [Buff] = []
     var bonus: BonusSpawn?
@@ -27,7 +25,7 @@ final class GameStore {
     let sound = SoundEngine()
     let haptics = HapticEngine()
 
-    @ObservationIgnored private var configDirty = false
+    @ObservationIgnored private var savedConfig = GameConfig()
     @ObservationIgnored private var configSaveTimer: Double = 0
     @ObservationIgnored private var stateSaveTimer: Double = 0
     @ObservationIgnored private var achievementTimer: Double = 0
@@ -40,6 +38,7 @@ final class GameStore {
     init() {
         let cfg = Persist.load(Persist.configURL, defaults: GameConfig()) ?? GameConfig()
         config = cfg
+        savedConfig = cfg
         if let saved = Persist.load(Persist.stateURL, defaults: GameState()) {
             state = saved
         } else {
@@ -104,12 +103,10 @@ final class GameStore {
             saveState()
         }
 
-        if configDirty {
-            configSaveTimer += dt
-            if configSaveTimer >= 0.8 {
-                configSaveTimer = 0
-                saveConfig()
-            }
+        configSaveTimer += dt
+        if configSaveTimer >= 1 {
+            configSaveTimer = 0
+            if config != savedConfig { saveConfig() }
         }
     }
 
@@ -136,7 +133,7 @@ final class GameStore {
     }
 
     func saveConfig() {
-        configDirty = false
+        savedConfig = config
         Persist.save(config, to: Persist.configURL)
     }
 

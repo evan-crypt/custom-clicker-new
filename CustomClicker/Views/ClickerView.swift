@@ -38,7 +38,8 @@ struct ClickerView: View {
                 let center = CGPoint(x: size / 2, y: size / 2)
                 tilt = CGSize(width: (local.x - center.x) / max(size / 2, 1), height: (local.y - center.y) / max(size / 2, 1))
                 pressed = true
-                store.click(at: CGPoint(x: frameInGame.minX + local.x, y: frameInGame.minY + local.y))
+                let scale = frameInGame.width > 0 ? frameInGame.width / max(size, 1) : 1
+                store.click(at: CGPoint(x: frameInGame.minX + local.x * scale, y: frameInGame.minY + local.y * scale))
             } onAllUp: {
                 pressed = false
             }

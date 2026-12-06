@@ -228,7 +228,7 @@ struct FeedbackSettings: View {
 
     private func soundGrid(selected: Binding<Int>, custom: Binding<Bool>) -> some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 8)], spacing: 8) {
-            ForEach(SoundEngine.systemSounds, id: \.id) { s in
+            ForEach(SoundEngine.systemSounds) { s in
                 let isOn = !custom.wrappedValue && selected.wrappedValue == s.id
                 Button {
                     selected.wrappedValue = s.id

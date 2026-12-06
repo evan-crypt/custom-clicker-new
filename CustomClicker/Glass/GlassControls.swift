@@ -75,8 +75,30 @@ struct GlassSlider: View {
 
 struct GlassToggle: View {
     @Binding var isOn: Bool
+
+    var body: some View {
+        Button {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.68)) { isOn.toggle() }
+        } label: {
+            Color.clear.frame(width: 60, height: 32)
+        }
+        .buttonStyle(GlassToggleStyle(isOn: isOn))
+        .accessibilityValue(isOn ? "On" : "Off")
+    }
+}
+
+private struct GlassToggleStyle: ButtonStyle {
+    var isOn: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        GlassToggleBody(isOn: isOn, pressing: configuration.isPressed)
+    }
+}
+
+private struct GlassToggleBody: View {
+    var isOn: Bool
+    var pressing: Bool
     @Environment(\.theme) private var theme
-    @State private var pressing = false
 
     var body: some View {
         ZStack(alignment: isOn ? .trailing : .leading) {
@@ -94,20 +116,7 @@ struct GlassToggle: View {
         }
         .frame(width: 60, height: 32)
         .contentShape(Capsule())
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    if !pressing { withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) { pressing = true } }
-                }
-                .onEnded { _ in
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.68)) {
-                        pressing = false
-                        isOn.toggle()
-                    }
-                }
-        )
-        .accessibilityAddTraits(.isButton)
-        .accessibilityValue(isOn ? "On" : "Off")
+        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: pressing)
     }
 }
 

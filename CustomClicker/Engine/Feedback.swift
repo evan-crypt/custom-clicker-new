@@ -56,19 +56,24 @@ final class HapticEngine {
 }
 
 final class SoundEngine {
-    static let systemSounds: [(id: Int, name: String)] = [
-        (1104, "Tock"),
-        (1103, "Tink"),
-        (1105, "Tap"),
-        (1306, "Key"),
-        (1057, "Pin"),
-        (1100, "Lock"),
-        (1016, "Chirp"),
-        (1022, "Calypso"),
-        (1025, "Fanfare"),
-        (1003, "Ding"),
-        (1001, "Swish"),
-        (1335, "Bell")
+    struct SoundOption: Identifiable {
+        let id: Int
+        let name: String
+    }
+
+    static let systemSounds: [SoundOption] = [
+        SoundOption(id: 1104, name: "Tock"),
+        SoundOption(id: 1103, name: "Tink"),
+        SoundOption(id: 1105, name: "Tap"),
+        SoundOption(id: 1306, name: "Key"),
+        SoundOption(id: 1057, name: "Pin"),
+        SoundOption(id: 1100, name: "Lock"),
+        SoundOption(id: 1016, name: "Chirp"),
+        SoundOption(id: 1022, name: "Calypso"),
+        SoundOption(id: 1025, name: "Fanfare"),
+        SoundOption(id: 1003, name: "Ding"),
+        SoundOption(id: 1001, name: "Swish"),
+        SoundOption(id: 1335, name: "Bell")
     ]
 
     static var folder: URL {
