@@ -67,7 +67,7 @@ struct GameScreen: View {
 
     private func content(_ cfg: GameConfig, height: CGFloat) -> some View {
         ZStack {
-            BackgroundView(bg: cfg.background, rainGlyph: cfg.background.rainUseCurrencyIcon ? cfg.currencyIcon : cfg.background.rainEmoji)
+            BackgroundView(bg: cfg.background, rainGlyph: cfg.background.rainUseCurrencyIcon ? cfg.currencyIcon : cfg.background.rainEmoji, fps: store.backgroundFPS)
 
             VStack(spacing: 12) {
                 if cfg.layout.counterPlacement == .top {

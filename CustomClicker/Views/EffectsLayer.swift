@@ -3,12 +3,14 @@ import SwiftUI
 struct EffectsLayer: View {
     @Environment(GameStore.self) private var store
     @State private var origin: CGPoint = .zero
+    @State private var running = false
 
     var body: some View {
         let config = store.config
         let engine = store.effects
+        let burst = engine.burst
         let clickerImage: Image? = config.effects.particleUseClicker ? AssetView.uiImage(for: config.clicker.asset).map { Image(uiImage: $0) } : nil
-        TimelineView(.animation) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / max(store.effectsFPS, 1), paused: !running)) { tl in
             let now = tl.date.timeIntervalSinceReferenceDate
             Canvas { ctx, _ in
                 ctx.translateBy(x: -origin.x, y: -origin.y)
@@ -17,6 +19,15 @@ struct EffectsLayer: View {
         }
         .allowsHitTesting(false)
         .ignoresSafeArea()
+        .task(id: burst) {
+            guard burst > 0 else { return }
+            running = true
+            let remaining = engine.activeUntil - EffectsEngine.now()
+            if remaining > 0 {
+                try? await Task.sleep(for: .seconds(remaining))
+            }
+            if !Task.isCancelled { running = false }
+        }
         .onGeometryChange(for: CGPoint.self) { proxy in
             proxy.frame(in: .named("game")).origin
         } action: { newValue in

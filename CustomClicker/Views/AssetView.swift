@@ -14,7 +14,7 @@ struct AssetView: View {
                 .minimumScaleFactor(0.05)
                 .frame(width: size, height: size)
         case .symbol:
-            Image(systemName: UIImage(systemName: asset.symbol) == nil ? "questionmark.square.dashed" : asset.symbol)
+            Image(systemName: SymbolCache.name(asset.symbol))
                 .resizable()
                 .scaledToFit()
                 .foregroundStyle(asset.symbolColor.color)

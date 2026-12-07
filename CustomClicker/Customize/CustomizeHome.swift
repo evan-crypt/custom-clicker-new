@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum CustomizePage: String, CaseIterable, Hashable {
-    case clicker, background, theme, text, effects, bonus, generators, upgrades, achievements, gameplay, layout, feedback, data
+    case clicker, background, theme, text, effects, bonus, generators, upgrades, achievements, gameplay, layout, feedback, performance, data
 
     var title: String {
         switch self {
@@ -17,6 +17,7 @@ enum CustomizePage: String, CaseIterable, Hashable {
         case .gameplay: "Gameplay"
         case .layout: "Layout & Bar"
         case .feedback: "Sound & Haptics"
+        case .performance: "Performance"
         case .data: "Presets & Data"
         }
     }
@@ -35,6 +36,7 @@ enum CustomizePage: String, CaseIterable, Hashable {
         case .gameplay: "slider.horizontal.3"
         case .layout: "rectangle.3.group.fill"
         case .feedback: "speaker.wave.2.fill"
+        case .performance: "speedometer"
         case .data: "square.and.arrow.up.fill"
         }
     }
@@ -53,6 +55,7 @@ enum CustomizePage: String, CaseIterable, Hashable {
         case .gameplay: "Economy, prestige"
         case .layout: "HUD, tabs, ticker"
         case .feedback: "Sounds, vibration"
+        case .performance: "Smoothness, battery"
         case .data: "Themes, import, reset"
         }
     }
@@ -72,7 +75,7 @@ struct CustomizeHome: View {
                         .padding(.horizontal, 4)
                     group("Look", [.clicker, .background, .theme, .text, .effects, .layout])
                     group("Game", [.generators, .upgrades, .achievements, .bonus, .gameplay])
-                    group("More", [.feedback, .data])
+                    group("More", [.feedback, .performance, .data])
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 30)
@@ -149,6 +152,7 @@ struct CustomizeHome: View {
         case .gameplay: GameplaySettings()
         case .layout: LayoutSettings()
         case .feedback: FeedbackSettings()
+        case .performance: PerformanceSettings()
         case .data: DataSettings()
         }
     }

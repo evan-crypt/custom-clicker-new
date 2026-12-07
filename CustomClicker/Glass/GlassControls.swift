@@ -1,4 +1,5 @@
 import SwiftUI
+import QuartzCore
 
 struct GlassSlider: View {
     @Binding var value: Double
@@ -7,6 +8,8 @@ struct GlassSlider: View {
     var trackColors: [Color]? = nil
     @Environment(\.theme) private var theme
     @State private var dragging = false
+    @State private var dragValue: Double?
+    @State private var lastWrite: CFTimeInterval = 0
 
     private let thumbW: CGFloat = 38
     private let thumbH: CGFloat = 24
@@ -15,14 +18,14 @@ struct GlassSlider: View {
         GeometryReader { geo in
             let usable = max(geo.size.width - thumbW, 1)
             let span = max(range.upperBound - range.lowerBound, 0.000001)
-            let frac = CGFloat(((value - range.lowerBound) / span).clamped(0, 1))
+            let shown = dragValue ?? value
+            let frac = CGFloat(((shown - range.lowerBound) / span).clamped(0, 1))
             ZStack(alignment: .leading) {
                 track
                 if trackColors == nil {
                     Capsule()
-                        .fill(theme.accent.color.gradient)
+                        .fill(theme.accent.color)
                         .frame(width: thumbW / 2 + usable * frac + 4, height: 8)
-                        .padding(.leading, 0)
                 }
                 thumb
                     .offset(x: usable * frac)
@@ -39,9 +42,17 @@ struct GlassSlider: View {
                         var v = range.lowerBound + f * span
                         if step > 0 { v = (v / step).rounded() * step }
                         v = v.clamped(range.lowerBound, range.upperBound)
-                        if v != value { value = v }
+                        guard v != dragValue else { return }
+                        dragValue = v
+                        let now = CACurrentMediaTime()
+                        if now - lastWrite > 1.0 / 30.0 {
+                            lastWrite = now
+                            if v != value { value = v }
+                        }
                     }
                     .onEnded { _ in
+                        if let v = dragValue, v != value { value = v }
+                        dragValue = nil
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { dragging = false }
                     }
             )
@@ -55,11 +66,15 @@ struct GlassSlider: View {
                 .fill(LinearGradient(colors: trackColors, startPoint: .leading, endPoint: .trailing))
                 .frame(height: 12)
                 .overlay(Capsule().strokeBorder(.white.opacity(0.25), lineWidth: 0.5))
-        } else {
+        } else if theme.fullGlassDetail {
             Capsule()
                 .fill(Color.primary.opacity(0.06))
                 .frame(height: 10)
                 .liquidGlass(Capsule())
+        } else {
+            Capsule()
+                .fill(Color.primary.opacity(0.12))
+                .frame(height: 8)
         }
     }
 
@@ -105,7 +120,7 @@ private struct GlassToggleBody: View {
             Capsule()
                 .fill(isOn ? theme.accent.color.opacity(0.9) : Color.primary.opacity(0.12))
                 .frame(width: 60, height: 32)
-                .liquidGlass(Capsule(), tint: isOn ? theme.accent.color.opacity(0.6) : nil)
+                .modifier(DetailGlass(enabled: theme.fullGlassDetail, tint: isOn ? theme.accent.color.opacity(0.6) : nil))
             Capsule()
                 .fill(Color.white.opacity(pressing ? 0.1 : 1))
                 .frame(width: pressing ? 36 : 28, height: 28)
@@ -133,11 +148,11 @@ struct GlassSegmented<T: Hashable>: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 row(expand: false).padding(4)
             }
-            .liquidGlass(Capsule())
+            .modifier(DetailGlass(enabled: theme.fullGlassDetail, fallback: true))
         } else {
             row(expand: true)
                 .padding(4)
-                .liquidGlass(Capsule())
+                .modifier(DetailGlass(enabled: theme.fullGlassDetail, fallback: true))
         }
     }
 
@@ -254,6 +269,22 @@ struct GlassMenu<T: Hashable>: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
             .liquidGlass(Capsule(), interactive: true)
+        }
+    }
+}
+
+struct DetailGlass: ViewModifier {
+    var enabled: Bool
+    var tint: Color? = nil
+    var fallback: Bool = false
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.liquidGlass(Capsule(), tint: tint)
+        } else if fallback {
+            content.background(Capsule().fill(Color.primary.opacity(0.07)))
+        } else {
+            content
         }
     }
 }

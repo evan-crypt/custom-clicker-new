@@ -3,12 +3,13 @@ import SwiftUI
 struct BackgroundView: View {
     let bg: BackgroundConfig
     let rainGlyph: String
+    var fps: Double = 30
 
     var body: some View {
         ZStack {
             base
             if bg.rain && bg.rainCount >= 1 {
-                RainLayer(bg: bg, glyph: rainGlyph)
+                RainLayer(bg: bg, glyph: rainGlyph, fps: fps)
             }
             if bg.vignette {
                 GeometryReader { geo in
@@ -43,7 +44,7 @@ struct BackgroundView: View {
                 )
             }
         case .mesh:
-            MeshLayer(bg: bg)
+            MeshLayer(bg: bg, fps: fps)
         case .image:
             GeometryReader { geo in
                 ZStack {
@@ -65,9 +66,10 @@ struct BackgroundView: View {
 
 struct MeshLayer: View {
     let bg: BackgroundConfig
+    var fps: Double
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !bg.meshAnimated)) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / max(fps, 1), paused: !bg.meshAnimated)) { tl in
             let t = Float(AppClock.elapsed(tl.date) * bg.meshSpeed)
             MeshGradient(width: 3, height: 3, points: Self.points(t), colors: colors)
         }
@@ -96,9 +98,10 @@ struct MeshLayer: View {
 struct RainLayer: View {
     let bg: BackgroundConfig
     let glyph: String
+    var fps: Double
 
     var body: some View {
-        TimelineView(.animation) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / max(fps, 1))) { tl in
             let t = AppClock.elapsed(tl.date)
             Canvas { ctx, size in
                 let s = bg.rainSize
@@ -130,25 +133,22 @@ struct RaysView: View {
     let bg: BackgroundConfig
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { tl in
-            let t = AppClock.elapsed(tl.date)
-            Canvas { ctx, size in
-                let c = CGPoint(x: size.width / 2, y: size.height / 2)
-                let r = min(size.width, size.height) / 2
-                let n = max(2, Int(bg.rayCount))
-                let rot = t * bg.raySpeed * .pi / 180
-                var path = Path()
-                for i in 0..<n {
-                    let a0 = rot + Double(i) * 2 * .pi / Double(n)
-                    let a1 = a0 + .pi / Double(n)
-                    path.move(to: c)
-                    path.addArc(center: c, radius: r, startAngle: .radians(a0), endAngle: .radians(a1), clockwise: false)
-                    path.closeSubpath()
-                }
-                let color = bg.rayColor.color
-                ctx.fill(path, with: .radialGradient(Gradient(colors: [color, color.opacity(0)]), center: c, startRadius: 0, endRadius: r))
+        Canvas { ctx, size in
+            let c = CGPoint(x: size.width / 2, y: size.height / 2)
+            let r = min(size.width, size.height) / 2
+            let n = max(2, Int(bg.rayCount))
+            var path = Path()
+            for i in 0..<n {
+                let a0 = Double(i) * 2 * .pi / Double(n)
+                let a1 = a0 + .pi / Double(n)
+                path.move(to: c)
+                path.addArc(center: c, radius: r, startAngle: .radians(a0), endAngle: .radians(a1), clockwise: false)
+                path.closeSubpath()
             }
+            let color = bg.rayColor.color
+            ctx.fill(path, with: .radialGradient(Gradient(colors: [color, color.opacity(0)]), center: c, startRadius: 0, endRadius: r))
         }
+        .drawingGroup()
         .allowsHitTesting(false)
     }
 }

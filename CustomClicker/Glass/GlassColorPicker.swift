@@ -16,17 +16,22 @@ struct ColorSwatch: View {
 }
 
 struct Checkerboard: View {
-    var body: some View {
-        Canvas { ctx, size in
-            let s: CGFloat = 6
-            let cols = Int(ceil(size.width / s)), rows = Int(ceil(size.height / s))
-            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.white))
-            for r in 0..<rows {
-                for c in 0..<cols where (r + c).isMultiple(of: 2) {
-                    ctx.fill(Path(CGRect(x: CGFloat(c) * s, y: CGFloat(r) * s, width: s, height: s)), with: .color(.gray.opacity(0.35)))
-                }
-            }
+    private static let tile: UIImage = {
+        let s: CGFloat = 6
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        return UIGraphicsImageRenderer(size: CGSize(width: s * 2, height: s * 2), format: format).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: s * 2, height: s * 2))
+            UIColor(white: 0.78, alpha: 1).setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: s, height: s))
+            ctx.fill(CGRect(x: s, y: s, width: s, height: s))
         }
+    }()
+
+    var body: some View {
+        Image(uiImage: Self.tile)
+            .resizable(resizingMode: .tile)
     }
 }
 

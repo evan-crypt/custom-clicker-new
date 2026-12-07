@@ -56,7 +56,6 @@ struct BonusSettings: View {
 
 struct GameplaySettings: View {
     @Environment(GameStore.self) private var store
-    @State private var grant: Double = 1000
 
     var body: some View {
         @Bindable var store = store
@@ -92,19 +91,29 @@ struct GameplaySettings: View {
                     SliderRow(title: "Bonus per point", value: $store.config.gameplay.prestigeBonus, range: 0.1...25, step: 0.1, format: { "+\(Fmt.plain($0, 1))%" })
                 }
             }
-            SettingsSection(title: "Sandbox", icon: "wand.and.rays", footer: "Edit your progress directly. It's your game.") {
-                NumberRow(title: "Bank", value: $store.state.currency)
-                HStack(spacing: 10) {
-                    GlassNumberField(value: $grant)
-                    Button {
-                        store.earn(grant)
-                    } label: {
-                        Label("Add", systemImage: "plus").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.liquidProminent)
+            SandboxSection(prestigeName: g.prestigeCurrency)
+        }
+    }
+}
+
+struct SandboxSection: View {
+    @Environment(GameStore.self) private var store
+    var prestigeName: String
+    @State private var grant: Double = 1000
+
+    var body: some View {
+        SettingsSection(title: "Sandbox", icon: "wand.and.rays", footer: "Edit your progress directly. It's your game.") {
+            NumberRow(title: "Bank", value: Binding(get: { store.state.currency.rounded(.down) }, set: { store.state.currency = $0 }))
+            HStack(spacing: 10) {
+                GlassNumberField(value: $grant)
+                Button {
+                    store.earn(grant)
+                } label: {
+                    Label("Add", systemImage: "plus").frame(maxWidth: .infinity)
                 }
-                NumberRow(title: g.prestigeCurrency, value: $store.state.prestigePoints)
+                .buttonStyle(.liquidProminent)
             }
+            NumberRow(title: prestigeName, value: Binding(get: { store.state.prestigePoints }, set: { store.state.prestigePoints = $0 }))
         }
     }
 }
@@ -262,6 +271,41 @@ struct FeedbackSettings: View {
                     Label("Custom", systemImage: "play.fill")
                 }
                 .buttonStyle(.liquid(prominent: use.wrappedValue))
+            }
+        }
+    }
+}
+
+struct PerformanceSettings: View {
+    @Environment(GameStore.self) private var store
+
+    var body: some View {
+        @Bindable var store = store
+        SettingsPage(title: "Performance") {
+            SettingsSection(title: "Frame Rate", icon: "speedometer", footer: "Lower numbers save battery and keep older iPhones smooth.") {
+                SliderRow(title: "Background animation", value: $store.config.performance.backgroundFPS, range: 10...60, step: 5, format: { "\(Int($0)) fps" })
+                SliderRow(title: "Tap effects", value: $store.config.performance.effectsFPS, range: 20...60, step: 5, format: { "\(Int($0)) fps" })
+                SliderRow(title: "Max particles", value: $store.config.performance.maxParticles, range: 20...400, step: 10, format: { "\(Int($0))" })
+                ToggleRow(title: "Ease off in Low Power Mode", subtitle: store.lowPower ? "Low Power Mode is on right now" : nil, isOn: $store.config.performance.autoLowPower)
+            }
+            SettingsSection(title: "Glass Detail", icon: "drop.halffull", footer: "Buttons, thumbs, knobs, cards and panels are always liquid glass. Full detail also turns slider tracks, toggle tracks and picker backgrounds into glass, which costs more to draw.") {
+                ToggleRow(title: "Full glass detail", isOn: $store.config.theme.fullGlassDetail)
+            }
+            SettingsSection(title: "Quick Fixes", icon: "bolt.badge.checkmark") {
+                Button {
+                    store.config.performance = PerformanceConfig(backgroundFPS: 20, effectsFPS: 45, autoLowPower: true, maxParticles: 80)
+                    store.config.background.rainCount = min(store.config.background.rainCount, 8)
+                    store.config.theme.fullGlassDetail = false
+                } label: {
+                    Label("Battery Saver", systemImage: "leaf.fill").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.liquid)
+                Button {
+                    store.config.performance = PerformanceConfig(backgroundFPS: 60, effectsFPS: 60, autoLowPower: true, maxParticles: 300)
+                } label: {
+                    Label("Max Smoothness", systemImage: "hare.fill").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.liquid)
             }
         }
     }

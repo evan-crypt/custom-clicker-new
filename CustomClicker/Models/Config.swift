@@ -196,6 +196,14 @@ struct ThemeConfig: Codable, Equatable {
     var glassTint = RGBA(1, 0.68, 0.28)
     var glassTintStrength: Double = 0.25
     var cornerRadius: Double = 24
+    var fullGlassDetail: Bool = false
+}
+
+struct PerformanceConfig: Codable, Equatable {
+    var backgroundFPS: Double = 30
+    var effectsFPS: Double = 60
+    var autoLowPower: Bool = true
+    var maxParticles: Double = 160
 }
 
 struct EffectsConfig: Codable, Equatable {
@@ -420,6 +428,7 @@ struct GameConfig: Codable, Equatable {
     var layout = LayoutConfig()
     var gameplay = GameplayConfig()
     var bonus = BonusConfig()
+    var performance = PerformanceConfig()
     var generators: [GeneratorDef] = Defaults.generators
     var upgrades: [UpgradeDef] = Defaults.upgrades
     var achievements: [AchievementDef] = Defaults.achievements

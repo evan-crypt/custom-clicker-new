@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct PolygonShape: Shape {
     var sides: Int
@@ -65,4 +66,15 @@ enum AppClock {
 
 extension Comparable {
     func clamped(_ lo: Self, _ hi: Self) -> Self { min(max(self, lo), hi) }
+}
+
+enum SymbolCache {
+    private static var known: [String: Bool] = [:]
+
+    static func name(_ symbol: String, fallback: String = "questionmark.square.dashed") -> String {
+        if let ok = known[symbol] { return ok ? symbol : fallback }
+        let ok = !symbol.isEmpty && UIImage(systemName: symbol) != nil
+        known[symbol] = ok
+        return ok ? symbol : fallback
+    }
 }

@@ -12,18 +12,18 @@ struct ClickerView: View {
         let size = CGFloat(c.size)
         ZStack {
             if store.config.background.rays {
-                RaysView(bg: store.config.background)
-                    .frame(width: size * c.raysScale(store.config.background), height: size * c.raysScale(store.config.background))
+                let bg = store.config.background
+                RaysView(bg: bg)
+                    .frame(width: size * c.raysScale(bg), height: size * c.raysScale(bg))
+                    .modifier(SpinMotion(degreesPerSecond: bg.raySpeed))
+                    .id("rays\(bg.raySpeed)")
             }
-            TimelineView(.animation(paused: !(c.pulse || c.spin))) { tl in
-                let t = AppClock.elapsed(tl.date)
-                let pulse = c.pulse ? 1 + sin(t * c.pulseSpeed * 2 * .pi) * c.pulseAmount : 1
-                let spin = c.spin ? (t * c.spinSpeed).truncatingRemainder(dividingBy: 360) : 0
-                ClickerVisual(config: c)
-                    .rotationEffect(.degrees(c.rotation + spin))
-                    .scaleEffect(pulse)
-            }
-            .frame(width: size, height: size)
+            ClickerVisual(config: c)
+                .rotationEffect(.degrees(c.rotation))
+                .modifier(SpinMotion(degreesPerSecond: c.spin ? c.spinSpeed : 0))
+                .modifier(PulseMotion(amount: c.pulse ? c.pulseAmount : 0, speed: c.pulseSpeed))
+                .id("motion\(c.spin)\(c.spinSpeed)\(c.pulse)\(c.pulseAmount)\(c.pulseSpeed)")
+                .frame(width: size, height: size)
             .scaleEffect(pressed ? c.pressScale : 1)
             .rotation3DEffect(
                 .degrees(pressed && c.wobble ? 14 : 0),
@@ -64,6 +64,39 @@ extension ClickerConfig {
     func raysScale(_ bg: BackgroundConfig) -> CGFloat { CGFloat(max(bg.raySize, 1)) * 2 }
 }
 
+struct SpinMotion: ViewModifier {
+    var degreesPerSecond: Double
+    @State private var on = false
+
+    func body(content: Content) -> some View {
+        content
+            .rotationEffect(.degrees(on ? (degreesPerSecond >= 0 ? 360 : -360) : 0))
+            .onAppear {
+                guard abs(degreesPerSecond) > 0.01 else { return }
+                withAnimation(.linear(duration: 360 / abs(degreesPerSecond)).repeatForever(autoreverses: false)) {
+                    on = true
+                }
+            }
+    }
+}
+
+struct PulseMotion: ViewModifier {
+    var amount: Double
+    var speed: Double
+    @State private var on = false
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(amount > 0 ? (on ? 1 + amount : 1 - amount) : 1)
+            .onAppear {
+                guard amount > 0, speed > 0 else { return }
+                withAnimation(.easeInOut(duration: 0.5 / speed).repeatForever(autoreverses: true)) {
+                    on = true
+                }
+            }
+    }
+}
+
 struct ClickerVisual: View {
     let config: ClickerConfig
 
@@ -71,6 +104,7 @@ struct ClickerVisual: View {
         let size = CGFloat(config.size)
         let shape = config.shape.shape(corner: config.cornerRadius)
         let masked = config.shape != .none
+        let pad = CGFloat((config.glow ? config.glowRadius * 2 : 0) + (config.shadow ? config.shadowRadius * 2.5 : 0) + 8)
 
         ZStack {
             if config.glassPlate {
@@ -88,6 +122,9 @@ struct ClickerVisual: View {
                 }
                 .shadow(color: config.glow ? config.glowColor.color : .clear, radius: config.glow ? config.glowRadius : 0)
                 .shadow(color: config.shadow ? Color.black.opacity(config.shadowOpacity) : .clear, radius: config.shadowRadius, y: config.shadowRadius * 0.5)
+                .padding(pad)
+                .drawingGroup()
+                .padding(-pad)
         }
     }
 }

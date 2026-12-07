@@ -107,23 +107,23 @@ struct BottomBar: View {
         let l = store.config.layout
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
-                item(.shop, l.shopLabel, l.shopIcon, badge: 0)
-                item(.upgrades, l.upgradesLabel, l.upgradesIcon, badge: store.affordableUpgradeCount)
-                item(.stats, l.statsLabel, l.statsIcon, badge: 0)
-                item(.customize, l.customizeLabel, l.customizeIcon, badge: 0)
+                item(.shop, l.shopLabel, l.shopIcon, badge: false)
+                item(.upgrades, l.upgradesLabel, l.upgradesIcon, badge: true)
+                item(.stats, l.statsLabel, l.statsIcon, badge: false)
+                item(.customize, l.customizeLabel, l.customizeIcon, badge: false)
             }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 4)
     }
 
-    private func item(_ kind: SheetKind, _ label: String, _ icon: String, badge: Int) -> some View {
+    private func item(_ kind: SheetKind, _ label: String, _ icon: String, badge: Bool) -> some View {
         Button {
             store.haptics.tap()
             sheet = kind
         } label: {
             VStack(spacing: 3) {
-                Image(systemName: UIImage(systemName: icon) == nil ? "questionmark" : icon)
+                Image(systemName: SymbolCache.name(icon, fallback: "questionmark"))
                     .font(.system(size: 20, weight: .semibold))
                     .frame(height: 24)
                 if store.config.layout.barLabels {
@@ -137,18 +137,28 @@ struct BottomBar: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, store.config.layout.barLabels ? 10 : 14)
             .overlay(alignment: .topTrailing) {
-                if badge > 0 {
-                    Text("\(badge)")
-                        .font(.caption2.weight(.heavy))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(theme.accent.color))
-                        .padding(6)
-                }
+                if badge { UpgradeBadge() }
             }
         }
         .buttonStyle(.liquid(shape: .rounded(theme.cornerRadius), padded: false))
+    }
+}
+
+struct UpgradeBadge: View {
+    @Environment(GameStore.self) private var store
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let count = store.affordableUpgradeCount
+        if count > 0 {
+            Text("\(count)")
+                .font(.caption2.weight(.heavy))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(theme.accent.color))
+                .padding(6)
+        }
     }
 }
 

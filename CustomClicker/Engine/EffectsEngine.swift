@@ -1,5 +1,7 @@
 import SwiftUI
+import Observation
 
+@Observable
 final class EffectsEngine {
     struct Particle {
         var origin: CGPoint
@@ -29,9 +31,11 @@ final class EffectsEngine {
 
     static let imageGlyph = "\u{0}image"
 
-    private(set) var particles: [Particle] = []
-    private(set) var texts: [FloatText] = []
-    private(set) var ripples: [Ripple] = []
+    private(set) var burst = 0
+    @ObservationIgnored private(set) var activeUntil: Double = 0
+    @ObservationIgnored private(set) var particles: [Particle] = []
+    @ObservationIgnored private(set) var texts: [FloatText] = []
+    @ObservationIgnored private(set) var ripples: [Ripple] = []
 
     static func now() -> Double { Date().timeIntervalSinceReferenceDate }
 
@@ -39,19 +43,24 @@ final class EffectsEngine {
         let now = Self.now()
         let e = config.effects
         prune(now: now, config: e)
+        var end = now
 
         if e.ripple {
             ripples.append(Ripple(origin: point, born: now))
+            if ripples.count > 20 { ripples.removeFirst(ripples.count - 20) }
+            end = max(end, now + 0.55)
         }
 
         if e.floatingText {
             texts.append(FloatText(origin: point, born: now, text: text, crit: crit, drift: Double.random(in: -24...24)))
-            if texts.count > 60 { texts.removeFirst(texts.count - 60) }
+            if texts.count > 40 { texts.removeFirst(texts.count - 40) }
+            end = max(end, now + e.floatingDuration)
         }
 
+        let cap = max(10, Int(config.performance.maxParticles))
         if e.particles && e.particleCount >= 1 {
             let glyphs = particleGlyphs(config)
-            let count = Int(e.particleCount) * (crit ? 2 : 1)
+            let count = min(Int(e.particleCount) * (crit ? 2 : 1), cap)
             for _ in 0..<count {
                 let angle = Double.random(in: (-.pi * 0.85)...(-.pi * 0.15))
                 let speed = e.particleSpeed * Double.random(in: 0.55...1.15)
@@ -68,7 +77,13 @@ final class EffectsEngine {
                     glyph: glyphs.randomElement() ?? "•"
                 ))
             }
-            if particles.count > 400 { particles.removeFirst(particles.count - 400) }
+            if particles.count > cap { particles.removeFirst(particles.count - cap) }
+            end = max(end, now + e.particleLifetime * 1.15)
+        }
+
+        if end > now {
+            activeUntil = max(activeUntil, end + 0.05)
+            burst &+= 1
         }
     }
 
@@ -149,13 +164,11 @@ final class EffectsEngine {
             c.translateBy(x: t.origin.x + t.drift * ease, y: t.origin.y - 30 - e.floatingRise * ease)
             let s = (t.crit ? 1.35 : 1) * pop
             c.scaleBy(x: s, y: s)
-            c.addFilter(.shadow(color: .black.opacity(0.35), radius: 3, x: 0, y: 2))
             let color = t.crit ? e.critColor.color : e.floatingColor.color
-            let text = c.resolve(
-                Text(t.text)
-                    .font(.system(size: e.floatingSize, weight: theme.fontWeight.weight, design: theme.fontDesign.design))
-                    .foregroundStyle(color)
-            )
+            let font = Font.system(size: e.floatingSize, weight: theme.fontWeight.weight, design: theme.fontDesign.design)
+            let shadow = c.resolve(Text(t.text).font(font).foregroundStyle(Color.black.opacity(0.35)))
+            let text = c.resolve(Text(t.text).font(font).foregroundStyle(color))
+            c.draw(shadow, at: CGPoint(x: 0, y: 2), anchor: .center)
             c.draw(text, at: .zero, anchor: .center)
         }
     }

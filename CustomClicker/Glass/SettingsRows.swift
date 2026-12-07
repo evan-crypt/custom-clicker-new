@@ -125,7 +125,7 @@ struct SymbolRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: UIImage(systemName: symbol) == nil ? "questionmark.square.dashed" : symbol)
+            Image(systemName: SymbolCache.name(symbol))
                 .font(.title3)
                 .frame(width: 40, height: 40)
                 .liquidGlass(Circle())

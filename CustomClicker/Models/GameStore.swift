@@ -10,11 +10,45 @@ struct UpgradeTotals {
     var generator: [String: Double] = [:]
 }
 
+struct DerivedStats {
+    var totals = UpgradeTotals()
+    var permanent: Double = 1
+    var clickBase: Double = 1
+    var baseCPS: Double = 0
+    var totalOwned: Int = 0
+    var available: [UpgradeDef] = []
+    var critChance: Double = 0
+    var achievementMultiplier: Double = 1
+    var prestigeMultiplier: Double = 1
+}
+
 @MainActor
 @Observable
 final class GameStore {
-    var config: GameConfig
-    var state: GameState
+    private var configStorage: GameConfig
+    private var stateStorage: GameState
+
+    var config: GameConfig {
+        get { configStorage }
+        set {
+            configStorage = newValue
+            derivedCache = nil
+        }
+    }
+
+    var state: GameState {
+        get { stateStorage }
+        set {
+            let old = stateStorage
+            stateStorage = newValue
+            if old.owned != newValue.owned || old.upgrades != newValue.upgrades
+                || old.achievements != newValue.achievements || old.prestigePoints != newValue.prestigePoints {
+                derivedCache = nil
+            }
+        }
+    }
+
+    var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     var buffs: [Buff] = []
     var bonus: BonusSpawn?
     var toasts: [Toast] = []
@@ -34,22 +68,39 @@ final class GameStore {
     @ObservationIgnored private var lastTick = Date()
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var wasBackgrounded = false
+    @ObservationIgnored private var derivedCache: DerivedStats?
+    @ObservationIgnored private var powerWatch: Task<Void, Never>?
 
     init() {
         let cfg = Persist.load(Persist.configURL, defaults: GameConfig()) ?? GameConfig()
-        config = cfg
+        configStorage = cfg
         savedConfig = cfg
         if let saved = Persist.load(Persist.stateURL, defaults: GameState()) {
-            state = saved
+            stateStorage = saved
         } else {
             var fresh = GameState()
             fresh.currency = cfg.gameplay.startingAmount
-            state = fresh
+            stateStorage = fresh
         }
         ImageStore.cleanup(keeping: cfg.referencedImages)
         scheduleNextBonus()
         applyOfflineEarnings()
         start()
+        powerWatch = Task { @MainActor [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: .NSProcessInfoPowerStateDidChange) {
+                self?.lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
+        }
+    }
+
+    var backgroundFPS: Double {
+        let p = config.performance
+        return p.autoLowPower && lowPower ? min(p.backgroundFPS, 20) : p.backgroundFPS
+    }
+
+    var effectsFPS: Double {
+        let p = config.performance
+        return p.autoLowPower && lowPower ? min(p.effectsFPS, 30) : p.effectsFPS
     }
 
     // MARK: Loop
@@ -71,19 +122,22 @@ final class GameStore {
         lastTick = now
 
         let rate = cps
-        if rate > 0 { earn(rate * dt) }
-        state.playTime += dt
-        if rate > state.highestCPS { state.highestCPS = rate }
+        var st = stateStorage
+        if rate > 0 { Self.add(rate * dt, to: &st) }
+        st.playTime += dt
+        if rate > st.highestCPS { st.highestCPS = rate }
 
         if config.gameplay.autoClick && config.gameplay.autoClickRate > 0 {
             autoClickAccumulator += dt * config.gameplay.autoClickRate
-            while autoClickAccumulator >= 1 {
-                autoClickAccumulator -= 1
-                let v = clickValue
-                earn(v)
-                state.handmade += v
+            if autoClickAccumulator >= 1 {
+                let n = floor(autoClickAccumulator)
+                autoClickAccumulator -= n
+                let v = clickValue * n
+                Self.add(v, to: &st)
+                st.handmade += v
             }
         }
+        stateStorage = st
 
         if buffs.contains(where: { $0.endsAt <= now }) {
             buffs.removeAll { $0.endsAt <= now }
@@ -106,8 +160,15 @@ final class GameStore {
         configSaveTimer += dt
         if configSaveTimer >= 1 {
             configSaveTimer = 0
-            if config != savedConfig { saveConfig() }
+            if configStorage != savedConfig { saveConfig() }
         }
+    }
+
+    private static func add(_ amount: Double, to st: inout GameState) {
+        guard amount.isFinite, amount > 0 else { return }
+        st.currency += amount
+        st.totalEarned += amount
+        st.allTimeEarned += amount
     }
 
     func handleScene(_ phase: ScenePhase) {
@@ -139,9 +200,21 @@ final class GameStore {
 
     // MARK: Economy
 
-    var upgradeTotals: UpgradeTotals {
+    private var derived: DerivedStats {
+        _ = configStorage.decimals
+        _ = stateStorage.clicks
+        if let d = derivedCache { return d }
+        let d = computeDerived()
+        derivedCache = d
+        return d
+    }
+
+    private func computeDerived() -> DerivedStats {
+        let cfg = configStorage
+        let st = stateStorage
+        var d = DerivedStats()
         var t = UpgradeTotals()
-        for u in config.upgrades where state.upgrades.contains(u.id) {
+        for u in cfg.upgrades where st.upgrades.contains(u.id) {
             switch u.kind {
             case .clickMultiplier: t.clickMult *= u.value
             case .clickAdd: t.clickAdd += u.value
@@ -154,71 +227,73 @@ final class GameStore {
                 }
             }
         }
-        return t
+        d.totals = t
+        let pct = cfg.achievements.reduce(0.0) { st.achievements.contains($1.id) ? $0 + $1.rewardPercent : $0 }
+        d.achievementMultiplier = 1 + pct / 100
+        d.prestigeMultiplier = cfg.gameplay.prestigeEnabled ? 1 + st.prestigePoints * cfg.gameplay.prestigeBonus / 100 : 1
+        let shared = cfg.gameplay.globalMultiplier * d.achievementMultiplier * d.prestigeMultiplier
+        d.permanent = shared * t.global
+        d.clickBase = (cfg.gameplay.baseClick + t.clickAdd) * t.clickMult * shared
+        var sum = 0.0
+        var owned = 0
+        for g in cfg.generators {
+            let n = st.owned[g.id] ?? 0
+            owned += n
+            if n > 0 { sum += Double(n) * g.baseOutput * (t.generator[g.id] ?? 1) }
+        }
+        d.baseCPS = sum * d.permanent
+        d.totalOwned = owned
+        d.critChance = cfg.effects.crits ? min(1, cfg.effects.critChance + t.crit) : 0
+        d.available = cfg.upgrades
+            .filter { u in
+                guard !st.upgrades.contains(u.id) else { return false }
+                guard u.requiredCount > 0 else { return true }
+                if let tid = u.targetID, cfg.generators.contains(where: { $0.id == tid }) {
+                    return (st.owned[tid] ?? 0) >= u.requiredCount
+                }
+                return owned >= u.requiredCount
+            }
+            .sorted { $0.cost < $1.cost }
+        return d
     }
 
-    var achievementMultiplier: Double {
-        let pct = config.achievements.filter { state.achievements.contains($0.id) }.reduce(0) { $0 + $1.rewardPercent }
-        return 1 + pct / 100
-    }
-
-    var prestigeMultiplier: Double {
-        guard config.gameplay.prestigeEnabled else { return 1 }
-        return 1 + state.prestigePoints * config.gameplay.prestigeBonus / 100
-    }
-
-    var permanentMultiplier: Double {
-        config.gameplay.globalMultiplier * upgradeTotals.global * achievementMultiplier * prestigeMultiplier
-    }
+    var upgradeTotals: UpgradeTotals { derived.totals }
+    var achievementMultiplier: Double { derived.achievementMultiplier }
+    var prestigeMultiplier: Double { derived.prestigeMultiplier }
+    var permanentMultiplier: Double { derived.permanent }
 
     var productionBuff: Double {
-        buffs.filter { $0.kind == .frenzy }.reduce(1) { $0 * $1.multiplier }
+        buffs.isEmpty ? 1 : buffs.filter { $0.kind == .frenzy }.reduce(1) { $0 * $1.multiplier }
     }
 
     var clickBuff: Double {
-        buffs.filter { $0.kind == .clickFrenzy }.reduce(1) { $0 * $1.multiplier }
+        buffs.isEmpty ? 1 : buffs.filter { $0.kind == .clickFrenzy }.reduce(1) { $0 * $1.multiplier }
     }
 
-    func output(of g: GeneratorDef, totals: UpgradeTotals? = nil) -> Double {
-        let t = totals ?? upgradeTotals
-        return g.baseOutput * (t.generator[g.id] ?? 1) * permanentMultiplier
+    func output(of g: GeneratorDef) -> Double {
+        let d = derived
+        return g.baseOutput * (d.totals.generator[g.id] ?? 1) * d.permanent
     }
 
-    var baseCPS: Double {
-        let t = upgradeTotals
-        let perm = config.gameplay.globalMultiplier * t.global * achievementMultiplier * prestigeMultiplier
-        var sum = 0.0
-        for g in config.generators {
-            let n = Double(state.owned[g.id] ?? 0)
-            if n > 0 { sum += n * g.baseOutput * (t.generator[g.id] ?? 1) }
-        }
-        return sum * perm
-    }
+    var baseCPS: Double { derived.baseCPS }
 
-    var cps: Double { baseCPS * productionBuff }
+    var cps: Double { derived.baseCPS * productionBuff }
 
     var clickValue: Double {
-        let t = upgradeTotals
-        let perm = config.gameplay.globalMultiplier * achievementMultiplier * prestigeMultiplier
-        let base = (config.gameplay.baseClick + t.clickAdd) * t.clickMult * perm
-        let fromCPS = cps * (config.gameplay.clickCPSPercent + t.cpsPercent) / 100
-        return (base + fromCPS) * clickBuff
+        let d = derived
+        let fromCPS = cps * (configStorage.gameplay.clickCPSPercent + d.totals.cpsPercent) / 100
+        return (d.clickBase + fromCPS) * clickBuff
     }
 
-    var critChance: Double {
-        guard config.effects.crits else { return 0 }
-        return min(1, config.effects.critChance + upgradeTotals.crit)
-    }
+    var critChance: Double { derived.critChance }
 
-    var totalOwned: Int {
-        config.generators.reduce(0) { $0 + (state.owned[$1.id] ?? 0) }
-    }
+    var totalOwned: Int { derived.totalOwned }
 
     func earn(_ amount: Double) {
         guard amount.isFinite, amount > 0 else { return }
-        state.currency += amount
-        state.totalEarned += amount
-        state.allTimeEarned += amount
+        var st = stateStorage
+        Self.add(amount, to: &st)
+        stateStorage = st
     }
 
     // MARK: Clicking
@@ -227,10 +302,12 @@ final class GameStore {
         var value = clickValue
         let crit = critChance > 0 && Double.random(in: 0..<1) < critChance
         if crit { value *= config.effects.critMultiplier }
-        earn(value)
-        state.handmade += value
-        state.clicks += 1
-        state.allTimeClicks += 1
+        var st = stateStorage
+        Self.add(value, to: &st)
+        st.handmade += value
+        st.clicks += 1
+        st.allTimeClicks += 1
+        stateStorage = st
         effects.spawnClick(at: point, text: floatingText(value, crit: crit), crit: crit, config: config)
         if crit && config.effects.critShake { shakeTrigger += 1 }
         haptics.click(config.feedback, crit: crit)
@@ -327,14 +404,15 @@ final class GameStore {
         return totalOwned >= u.requiredCount
     }
 
-    var availableUpgrades: [UpgradeDef] {
-        config.upgrades
-            .filter { !state.upgrades.contains($0.id) && isUnlocked($0) }
-            .sorted { $0.cost < $1.cost }
-    }
+    var availableUpgrades: [UpgradeDef] { derived.available }
 
     var affordableUpgradeCount: Int {
-        availableUpgrades.filter { $0.cost <= state.currency }.count
+        let money = stateStorage.currency
+        var n = 0
+        for u in derived.available {
+            if u.cost <= money { n += 1 } else { break }
+        }
+        return n
     }
 
     func buy(_ u: UpgradeDef) {
@@ -367,13 +445,18 @@ final class GameStore {
     }
 
     func checkAchievements() {
-        for a in config.achievements where !state.achievements.contains(a.id) {
-            if progressValue(a) >= a.threshold {
-                state.achievements.insert(a.id)
-                pushToast(Toast(icon: a.icon, title: "Achievement unlocked", message: a.name))
-                haptics.success(config.feedback)
-            }
+        var unlocked: [AchievementDef] = []
+        for a in configStorage.achievements where !stateStorage.achievements.contains(a.id) {
+            if progressValue(a) >= a.threshold { unlocked.append(a) }
         }
+        guard !unlocked.isEmpty else { return }
+        var st = stateStorage
+        for a in unlocked { st.achievements.insert(a.id) }
+        state = st
+        for a in unlocked.prefix(3) {
+            pushToast(Toast(icon: a.icon, title: "Achievement unlocked", message: a.name))
+        }
+        haptics.success(configStorage.feedback)
     }
 
     // MARK: Toasts

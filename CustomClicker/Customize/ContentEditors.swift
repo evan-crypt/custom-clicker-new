@@ -44,12 +44,43 @@ extension Array {
     }
 }
 
+struct LiveBadge: View {
+    enum Kind {
+        case owned(String), upgrade(String), achievement(String)
+    }
+
+    @Environment(GameStore.self) private var store
+    @Environment(\.theme) private var theme
+    var kind: Kind
+
+    var body: some View {
+        let text: String? = {
+            switch kind {
+            case .owned(let id):
+                let n = store.state.owned[id] ?? 0
+                return n > 0 ? "\(n)" : nil
+            case .upgrade(let id):
+                return store.state.upgrades.contains(id) ? "Owned" : nil
+            case .achievement(let id):
+                return store.state.achievements.contains(id) ? "Done" : nil
+            }
+        }()
+        if let text {
+            Text(text)
+                .font(.caption2.weight(.bold))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(theme.accent.color.opacity(0.3)))
+        }
+    }
+}
+
 struct EditorListRow: View {
     @Environment(\.theme) private var theme
     var icon: VisualAsset
     var title: String
     var subtitle: String
-    var badge: String? = nil
+    var badge: LiveBadge.Kind? = nil
     var canMoveUp: Bool
     var canMoveDown: Bool
     var onMove: (Int) -> Void
@@ -64,11 +95,7 @@ struct EditorListRow: View {
                         HStack(spacing: 6) {
                             Text(title).font(.headline).lineLimit(1)
                             if let badge {
-                                Text(badge)
-                                    .font(.caption2.weight(.bold))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Capsule().fill(theme.accent.color.opacity(0.3)))
+                                LiveBadge(kind: badge)
                             }
                         }
                         .foregroundStyle(Color.primary)
@@ -125,7 +152,7 @@ struct GeneratorsList: View {
                     icon: g.icon,
                     title: g.name,
                     subtitle: "\(cfg.currencyIcon) \(cfg.format(g.baseCost)) · +\(cfg.format(g.baseOutput))/s · ×\(Fmt.plain(g.costGrowth, 2))",
-                    badge: store.owned(g) > 0 ? "\(store.owned(g))" : nil,
+                    badge: .owned(g.id),
                     canMoveUp: index > 0,
                     canMoveDown: index < gens.count - 1,
                     onMove: { off in withAnimation { store.config.generators.moveElement(at: index, by: off) } },
@@ -209,7 +236,7 @@ struct UpgradesList: View {
                     icon: u.icon,
                     title: u.name,
                     subtitle: "\(cfg.currencyIcon) \(cfg.format(u.cost)) · \(u.kind.label) \(Fmt.plain(u.value, 2))",
-                    badge: store.state.upgrades.contains(u.id) ? "Owned" : nil,
+                    badge: .upgrade(u.id),
                     canMoveUp: index > 0,
                     canMoveDown: index < ups.count - 1,
                     onMove: { off in withAnimation { store.config.upgrades.moveElement(at: index, by: off) } },
@@ -317,7 +344,7 @@ struct AchievementsList: View {
                     icon: a.icon,
                     title: a.name,
                     subtitle: "\(a.kind.label) ≥ \(cfg.format(a.threshold)) · +\(Fmt.plain(a.rewardPercent, 1))%",
-                    badge: store.state.achievements.contains(a.id) ? "Done" : nil,
+                    badge: .achievement(a.id),
                     canMoveUp: index > 0,
                     canMoveDown: index < list.count - 1,
                     onMove: { off in withAnimation { store.config.achievements.moveElement(at: index, by: off) } },

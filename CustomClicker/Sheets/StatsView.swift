@@ -145,6 +145,6 @@ struct ProgressBar: View {
             }
         }
         .frame(height: 8)
-        .liquidGlass(Capsule())
+        .modifier(DetailGlass(enabled: theme.fullGlassDetail))
     }
 }
