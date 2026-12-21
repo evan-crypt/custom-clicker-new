@@ -1,6 +1,6 @@
 name: CustomClicker
 options:
-  bundleIdPrefix: com.customclicker
+  bundleIdPrefix: com.evancrypt.customclicker
   deploymentTarget:
     iOS: "26.0"
   createIntermediateGroups: true
